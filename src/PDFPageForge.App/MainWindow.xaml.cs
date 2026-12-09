@@ -35,6 +35,13 @@ public partial class MainWindow : Window
 
     private void Window_DragOver(object sender, DragEventArgs e)
     {
+        if (ViewModel.IsBusy)
+        {
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
+
         if (e.Data.GetDataPresent(DataFormats.FileDrop))
         {
             e.Effects = DragDropEffects.Copy;
@@ -44,6 +51,11 @@ public partial class MainWindow : Window
 
     private async void Window_Drop(object sender, DragEventArgs e)
     {
+        if (ViewModel.IsBusy)
+        {
+            return;
+        }
+
         if (e.Data.GetDataPresent(DataFormats.FileDrop) &&
             e.Data.GetData(DataFormats.FileDrop) is string[] files)
         {
@@ -54,6 +66,12 @@ public partial class MainWindow : Window
 
     private void PagesListBox_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        if (ViewModel.IsBusy)
+        {
+            _draggedItem = null;
+            return;
+        }
+
         // Do not initiate drag-and-drop when clicking a CheckBox.
         if (FindAncestor<CheckBox>(e.OriginalSource as DependencyObject) is not null)
         {
@@ -87,6 +105,13 @@ public partial class MainWindow : Window
 
     private void PagesListBox_DragOver(object sender, DragEventArgs e)
     {
+        if (ViewModel.IsBusy)
+        {
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
+
         if (e.Data.GetDataPresent(PageDragFormat))
         {
             e.Effects = DragDropEffects.Move;
@@ -105,6 +130,11 @@ public partial class MainWindow : Window
 
     private async void PagesListBox_Drop(object sender, DragEventArgs e)
     {
+        if (ViewModel.IsBusy)
+        {
+            return;
+        }
+
         if (e.Data.GetDataPresent(PageDragFormat) &&
             e.Data.GetData(PageDragFormat) is PageItemViewModel sourceItem)
         {

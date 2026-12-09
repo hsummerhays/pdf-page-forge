@@ -14,7 +14,8 @@ public sealed class PdfExportService : IPdfExportService
         IReadOnlyList<PageItem> pages,
         string outputPath,
         IProgress<double>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlyCollection<string>? protectedSourcePaths = null)
     {
         ArgumentNullException.ThrowIfNull(pages);
         if (pages.Count == 0)
@@ -29,14 +30,21 @@ public sealed class PdfExportService : IPdfExportService
 
         string fullOutputPath = Path.GetFullPath(outputPath);
 
-        // Protect all loaded source files from accidental overwrite.
+        // Protect all loaded source files from accidental overwrite,
+        // including workspace files whose pages are all unchecked.
         foreach (PageItem page in pages)
         {
-            string fullSourcePath = Path.GetFullPath(page.SourceFilePath);
-            if (string.Equals(fullSourcePath, fullOutputPath, StringComparison.OrdinalIgnoreCase))
+            EnsureNotSourceFile(page.SourceFilePath, fullOutputPath, page.SourceFileName);
+        }
+
+        if (protectedSourcePaths is not null)
+        {
+            foreach (string sourcePath in protectedSourcePaths)
             {
-                throw new InvalidOperationException(
-                    $"Cannot overwrite the loaded source file '{page.SourceFileName}'. Choose a different output filename.");
+                if (!string.IsNullOrWhiteSpace(sourcePath))
+                {
+                    EnsureNotSourceFile(sourcePath, fullOutputPath, Path.GetFileName(sourcePath));
+                }
             }
         }
 
@@ -217,6 +225,16 @@ public sealed class PdfExportService : IPdfExportService
         pngStream.Position = 0;
 
         return pngStream;
+    }
+
+    private static void EnsureNotSourceFile(string sourcePath, string fullOutputPath, string displayName)
+    {
+        string fullSourcePath = Path.GetFullPath(sourcePath);
+        if (string.Equals(fullSourcePath, fullOutputPath, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"Cannot overwrite the loaded source file '{displayName}'. Choose a different output filename.");
+        }
     }
 
     private static void TryDeleteFile(string path)

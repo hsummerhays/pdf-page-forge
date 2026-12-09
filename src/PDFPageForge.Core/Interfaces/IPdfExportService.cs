@@ -8,5 +8,6 @@ public interface IPdfExportService
         IReadOnlyList<PageItem> pages,
         string outputPath,
         IProgress<double>? progress = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        IReadOnlyCollection<string>? protectedSourcePaths = null);
 }

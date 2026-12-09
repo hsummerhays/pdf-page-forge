@@ -108,6 +108,49 @@ public sealed class MainWindowViewModelTests : IDisposable
         Assert.True(_sut.IsEmpty);
     }
 
+    [Fact]
+    public async Task SavePdfAsync_ProtectsLoadedSourceFileEvenWhenAllItsPagesAreUnchecked()
+    {
+        string uncheckedSource = _workspace.CreateSyntheticPdf("source_a.pdf", (612, 792, "A1"));
+        string includedSource = _workspace.CreateSyntheticPdf("source_b.pdf", (612, 792, "B1"));
+
+        await _sut.ImportDroppedFilesAsync([uncheckedSource, includedSource]);
+        Assert.Equal(2, _sut.TotalPageCount);
+
+        // Uncheck all pages from source_a.pdf
+        _sut.Pages[0].IsIncluded = false;
+
+        // Attempt to save over source_a.pdf
+        _dialogService.SavePath = uncheckedSource;
+        _sut.OpenAfterSave = false;
+        await _sut.SavePdfCommand.ExecuteAsync(null);
+
+        Assert.NotEmpty(_dialogService.Errors);
+        Assert.Contains("Cannot overwrite the loaded source file", _dialogService.Errors[0]);
+    }
+
+    [Fact]
+    public async Task MovePage_IsIgnoredWhileBusy_AndDisposeDuringThumbnailRenderingIsSafe()
+    {
+        string pdfPath = _workspace.CreateSyntheticPdf(
+            "busy.pdf",
+            (612, 792, "P1"),
+            (612, 792, "P2"),
+            (612, 792, "P3"));
+
+        await _sut.ImportDroppedFilesAsync([pdfPath]);
+        _sut.IsBusy = true;
+        _sut.MovePage(0, 2);
+        Assert.Equal(1, _sut.Pages[0].SourcePageNumber);
+
+        _sut.IsBusy = false;
+        _sut.MovePage(0, 2);
+        Assert.Equal(2, _sut.Pages[0].SourcePageNumber);
+
+        // Dispose immediately while background thumbnails may still be running
+        _sut.Dispose();
+    }
+
     public void Dispose()
     {
         _sut.Dispose();

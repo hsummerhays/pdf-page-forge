@@ -1,56 +1,148 @@
 # PDFPageForge
 
-**Assemble. Arrange. Combine.**  
+**Assemble. Arrange. Combine.**
+
 *Your documents. Your order. Your computer.*
 
-PDFPageForge is a lightweight, open-source Windows desktop application for combining selected pages from multiple PDF documents and image files into a single new PDF.
+PDFPageForge is a lightweight, privacy-first, open-source Windows desktop application for selecting, arranging, and combining PDF pages and images into a single PDF.
 
-## Privacy Philosophy
+Whether you're assembling scanned documents, organizing paperwork, combining reports, or preparing attachments, PDFPageForge puts you in control of every page.
 
-All processing occurs **100% locally** on your computer. PDFPageForge does not require an internet connection, external services, accounts, telemetry, or subscriptions. Your original source files are never modified.
+No accounts. No subscriptions. No uploads. No unnecessary complexity.
+
+## Quick Start
+
+1. Open PDFPageForge.
+2. Add or drag and drop PDF documents and image files.
+3. Check the pages you want to include.
+4. Rearrange or rotate pages as needed.
+5. Click **Save as PDF** and choose a filename.
+
+Your original documents remain unchanged.
+
+## Screenshot
+
+<!-- Replace this placeholder with an actual screenshot of the application window once captured, e.g.:
+![PDFPageForge Main Window](docs/images/pdfpageforge-main-window.png)
+-->
+*Screenshot coming soon.*
+
+## Installation
+
+### Download from GitHub Releases (Recommended)
+
+1. Go to the [Releases](../../releases) page.
+2. Download the latest `PDFPageForge-v*-win-x64.zip` archive.
+3. Extract the archive to a folder of your choice.
+4. Run `PDFPageForge.exe` — no .NET runtime installation or setup wizard is required.
+
+> **Note:** Verify the download integrity using the accompanying `.sha256` checksum file if desired.
+
+## Privacy by Design
+
+All document processing occurs locally on your computer.
+
+- No internet connection required.
+- No cloud processing or document uploads.
+- No accounts or subscriptions.
+- No telemetry or tracking.
+- No modifications to original source files.
+
+Your documents belong to you.
 
 ## Features
 
-- **Multi-format Import:** Open or drag-and-drop PDF, PNG, JPG, JPEG, BMP, and TIFF files (including multi-page TIFFs).
-- **Per-Page Control:** Every PDF page and TIFF frame is treated as an individually selectable item.
-- **Visual Workspace:** View page thumbnails, original filenames, original page numbers, current output positions, and page dimensions.
-- **Flexible Arrangement:**
-  - Check or uncheck pages to include or exclude them from the output PDF.
-  - Select All / Deselect All controls.
-  - Reorder pages with **Move Up** / **Move Down** buttons or **drag-and-drop**.
-  - Rotate highlighted pages clockwise or counterclockwise in 90-degree increments.
-  - Remove highlighted pages or clear the workspace without touching files on disk.
-- **Lossless PDF Assembly:**
-  - Preserves original PDF page dimensions, orientation, vector graphics, and selectable text without rasterizing existing PDF pages.
-  - Preserves image aspect ratios and calculates sensible page sizes using image DPI.
-  - Writes to a temporary file before replacing the destination, confirms before overwriting existing files, and blocks overwriting any loaded source file.
-  - Optionally opens the generated PDF after saving.
+### Import Documents and Images
+
+- Open multiple files using the file selection dialog.
+- Drag and drop files directly from Windows File Explorer.
+- Add additional files to an existing workspace.
+- Supported formats:
+  - PDF
+  - PNG
+  - JPG / JPEG
+  - BMP
+  - TIFF, including multi-page TIFFs.
+
+### Individual Page Control
+
+Every PDF page and TIFF frame is treated as an individually selectable item.
+
+The visual workspace displays:
+
+- Page thumbnails.
+- Original filenames.
+- Original page numbers.
+- Current output positions.
+- Page dimensions.
+
+### Arrange Your Pages
+
+- Check or uncheck individual pages for inclusion in the output PDF.
+- Select or deselect all pages.
+- Reorder pages using Move Up and Move Down controls or drag-and-drop.
+- Rotate pages clockwise or counterclockwise in 90-degree increments.
+- Remove pages from the workspace without deleting source files.
+- Clear the workspace and start again.
+
+### High-Fidelity PDF Assembly
+
+- Combine selected pages into a single PDF.
+- Preserve original PDF page dimensions, orientation, vector graphics, and selectable text without rasterizing existing PDF pages.
+- Preserve image aspect ratios and determine page sizes using image DPI.
+- Save the assembled document under a new filename.
+- Confirm before overwriting an existing file.
+- Protect loaded source files from accidental overwriting.
+- Write output to a temporary file before replacing the destination.
+- Optionally open the generated PDF after saving.
 
 ## Keyboard Shortcuts
 
 | Shortcut | Action |
 | --- | --- |
-| `Ctrl+O` | Add files |
-| `Ctrl+Shift+S` | Save as PDF |
-| `Ctrl+A` | Select (check) all pages |
-| `Delete` | Remove highlighted pages from workspace |
+| Ctrl+O | Add files |
+| Ctrl+Shift+S | Save as PDF |
+| Ctrl+A | Check all pages |
+| Delete | Remove highlighted pages from the workspace |
 
-> **Note:** PDFPageForge distinguishes between **highlighted** rows (used for workspace actions such as Rotate, Move Up/Down, and Remove) and **checked** checkboxes (used to determine which pages are included in the generated PDF).
+**Highlighted vs. Checked Pages**
+
+PDFPageForge distinguishes between highlighted rows and checked pages:
+
+- **Highlighted rows** determine which pages are affected by workspace actions such as rotation, reordering, and removal.
+- **Checked pages** determine which pages are included in the generated PDF.
+
+## Technology Stack
+
+- C#
+- .NET 10
+- Windows Presentation Foundation (WPF)
+- Model-View-ViewModel (MVVM)
+- Dependency injection
+- xUnit automated testing
 
 ## Architecture
 
-The solution follows a clean, maintainable MVVM architecture:
+PDFPageForge follows a straightforward, maintainable architecture with a separation between document processing, user interface, and automated testing.
 
-- [PDFPageForge.Core](src/PDFPageForge.Core/PDFPageForge.Core.csproj) — Domain models (`PageItem`, `SourceDocument`, `ImportResult`, `PdfExportResult`), service interfaces (`IDocumentImportService`, `IPdfExportService`, `IThumbnailService`), and implementations (`DocumentImportService`, `PdfExportService`, `ThumbnailService`).
-- [PDFPageForge.App](src/PDFPageForge.App/PDFPageForge.App.csproj) — WPF views (`MainWindow`), view models (`MainWindowViewModel`, `PageItemViewModel`), dialog abstraction (`IDialogService` / `WpfDialogService`), and dependency injection setup (`App.xaml.cs`).
-- [PDFPageForge.Tests](tests/PDFPageForge.Tests/PDFPageForge.Tests.csproj) — Automated xUnit tests using synthetic PDFs and images.
+| Project | Responsibility |
+| --- | --- |
+| [PDFPageForge.Core](src/PDFPageForge.Core/PDFPageForge.Core.csproj) | Domain models, document import, PDF generation, and thumbnail services. |
+| [PDFPageForge.App](src/PDFPageForge.App/PDFPageForge.App.csproj) | WPF views, view models, dialog services, and dependency injection. |
+| [PDFPageForge.Tests](tests/PDFPageForge.Tests/PDFPageForge.Tests.csproj) | Automated xUnit tests using synthetic PDF documents and images. |
 
-## Prerequisites & Building
+The architecture prioritizes readability, testability, and maintainability without introducing unnecessary complexity.
+
+## Building from Source
+
+### Prerequisites
 
 - Windows 10 or Windows 11 (x64)
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 
-Build and run tests from the repository root:
+### Build and Test
+
+From the repository root:
 
 ```powershell
 dotnet restore
@@ -58,15 +150,15 @@ dotnet build --configuration Release
 dotnet test --configuration Release
 ```
 
-Run the desktop application:
+### Run the Application
 
 ```powershell
 dotnet run --project src/PDFPageForge.App/PDFPageForge.App.csproj
 ```
 
-## Publishing a Self-Contained Windows x64 Executable
+## Publishing a Standalone Executable
 
-To publish a standalone Windows x64 build that does not require .NET 10 to be pre-installed on the target machine:
+Publish a self-contained Windows x64 application that does not require .NET 10 to be installed on the target computer:
 
 ```powershell
 dotnet publish src/PDFPageForge.App/PDFPageForge.App.csproj `
@@ -78,15 +170,33 @@ dotnet publish src/PDFPageForge.App/PDFPageForge.App.csproj `
   --output ./publish/win-x64
 ```
 
-The executable will be generated at `publish/win-x64/PDFPageForge.App.exe`.
+The executable will be generated at:
+
+`publish/win-x64/PDFPageForge.exe`
+
+## Design Principles
+
+PDFPageForge is built around five principles:
+
+- **Simplicity** — Do one thing and do it well.
+- **Privacy** — Keep documents on the user's computer.
+- **Control** — Let users decide exactly which pages appear and in what order.
+- **Integrity** — Preserve original documents and their content.
+- **Accessibility** — Keep the application free and open source.
+
+## Contributions
+
+Suggestions, bug reports, and pull requests are welcome.
+
+Please use synthetic or non-sensitive documents when submitting examples or reporting issues.
 
 ## Third-Party Licenses
 
-See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for the full list of open-source dependencies and licenses.
+See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for information about open-source dependencies and their respective licenses.
 
 ## License
 
-PDFPageForge is licensed under the [MIT License](LICENSE).
+PDFPageForge is free and open-source software licensed under the [MIT License](LICENSE).
 
 ---
 

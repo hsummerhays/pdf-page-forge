@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <InformationalVersion>1.0.0</InformationalVersion>
+    <Product>PDFPageForge</Product>
+    <Company>PDFPageForge Contributors</Company>
+    <Copyright>Copyright (c) 2026 PDFPageForge Contributors</Copyright>
+    <Description>A lightweight, privacy-first Windows desktop utility for selecting, arranging, and combining PDF pages and images into a single PDF.</Description>
+  </PropertyGroup>
+</Project>

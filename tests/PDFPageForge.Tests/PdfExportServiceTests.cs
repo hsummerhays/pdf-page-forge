@@ -85,5 +85,22 @@ public sealed class PdfExportServiceTests : IDisposable
         Assert.Equal(originalHash, afterHash);
     }
 
+    [Fact]
+    public async Task ExportAsync_ProtectsUncheckedWorkspaceSourceFilesFromOverwrite()
+    {
+        string uncheckedPdf = _workspace.CreateSyntheticPdf("unchecked_source.pdf", (612, 792, "UNCHECKED"));
+        string includedPdf = _workspace.CreateSyntheticPdf("included_source.pdf", (612, 792, "INCLUDED"));
+
+        ImportResult imported = await _importer.ImportFilesAsync([uncheckedPdf, includedPdf]);
+        PageItem includedPage = imported.Pages.Single(p => p.SourceFileName == "included_source.pdf");
+
+        // Even though only includedPage is passed for export, uncheckedPdf is in protectedSourcePaths.
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => _sut.ExportAsync(
+                [includedPage],
+                uncheckedPdf,
+                protectedSourcePaths: [uncheckedPdf, includedPdf]));
+    }
+
     public void Dispose() => _workspace.Dispose();
 }

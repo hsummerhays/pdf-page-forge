@@ -6,6 +6,7 @@
         xmlns:vm="clr-namespace:PDFPageForge.App.ViewModels"
         mc:Ignorable="d"
         Title="PDFPageForge — Assemble. Arrange. Combine."
+        Icon="pack://application:,,,/Assets/app.ico"
         Width="1060"
         Height="720"
         MinWidth="820"
@@ -142,6 +143,7 @@
             <!-- Page List -->
             <ListBox x:Name="PagesListBox"
                      ItemsSource="{Binding Pages}"
+                     IsEnabled="{Binding IsNotBusy}"
                      SelectionMode="Extended"
                      Background="Transparent"
                      BorderThickness="0"

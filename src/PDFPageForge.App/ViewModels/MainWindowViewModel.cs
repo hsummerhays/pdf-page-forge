@@ -23,6 +23,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly IDialogService _dialogService;
     private readonly SemaphoreSlim _thumbnailConcurrency = new(3, 3);
     private CancellationTokenSource _thumbnailCts = new();
+    private bool _isBulkUpdating;
     private bool _disposed;
 
     public MainWindowViewModel(
@@ -42,6 +43,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public ObservableCollection<PageItemViewModel> Pages { get; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotBusy))]
     [NotifyCanExecuteChangedFor(nameof(AddFilesCommand))]
     [NotifyCanExecuteChangedFor(nameof(SelectAllCommand))]
     [NotifyCanExecuteChangedFor(nameof(DeselectAllCommand))]
@@ -63,6 +65,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _openAfterSave = true;
 
+    public bool IsNotBusy => !IsBusy;
     public int SourceFileCount => Pages.Select(p => p.SourceDocumentId).Distinct().Count();
     public int TotalPageCount => Pages.Count;
     public int SelectedPageCount => Pages.Count(p => p.IsIncluded);
@@ -118,11 +121,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ImportResult result = await _importService.ImportFilesAsync(filePaths);
 
             var addedViewModels = new List<PageItemViewModel>(result.Pages.Count);
-            foreach (PageItem page in result.Pages)
+            _isBulkUpdating = true;
+            try
             {
-                var vm = new PageItemViewModel(page);
-                Pages.Add(vm);
-                addedViewModels.Add(vm);
+                foreach (PageItem page in result.Pages)
+                {
+                    var vm = new PageItemViewModel(page);
+                    Pages.Add(vm);
+                    addedViewModels.Add(vm);
+                }
+            }
+            finally
+            {
+                _isBulkUpdating = false;
             }
 
             RecalculateOutputPositions();
@@ -167,7 +178,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 await _thumbnailConcurrency.WaitAsync(cancellationToken);
                 try
                 {
-                    if (cancellationToken.IsCancellationRequested)
+                    if (_disposed || cancellationToken.IsCancellationRequested || !Pages.Contains(item))
                     {
                         return;
                     }
@@ -178,19 +189,33 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                         maxHeight: 200,
                         cancellationToken: cancellationToken);
 
-                    if (!cancellationToken.IsCancellationRequested)
+                    if (!_disposed && !cancellationToken.IsCancellationRequested && Pages.Contains(item))
                     {
                         item.Thumbnail = bitmap;
                     }
                 }
                 finally
                 {
-                    _thumbnailConcurrency.Release();
+                    if (!_disposed)
+                    {
+                        try
+                        {
+                            _thumbnailConcurrency.Release();
+                        }
+                        catch (ObjectDisposedException)
+                        {
+                            // ViewModel was disposed while thumbnail task was completing.
+                        }
+                    }
                 }
             }
             catch (OperationCanceledException)
             {
-                // Workspace was cleared or item was removed.
+                // Workspace was cleared, item was removed, or app is closing.
+            }
+            catch (ObjectDisposedException)
+            {
+                // ViewModel was disposed while waiting for thumbnail slot.
             }
             catch
             {
@@ -336,7 +361,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public void MovePage(int oldIndex, int newIndex)
     {
-        if (oldIndex < 0 || oldIndex >= Pages.Count ||
+        if (IsBusy ||
+            oldIndex < 0 || oldIndex >= Pages.Count ||
             newIndex < 0 || newIndex >= Pages.Count ||
             oldIndex == newIndex)
         {
@@ -381,6 +407,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
+        List<string> protectedSourcePaths = Pages
+            .Select(p => p.SourceFilePath)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
         string defaultName = SuggestOutputFileName();
         string? outputPath = _dialogService.ShowSavePdfDialog(defaultName);
         if (string.IsNullOrWhiteSpace(outputPath))
@@ -395,7 +426,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             var progress = new Progress<double>(value => ProgressValue = value * 100.0);
-            PdfExportResult result = await _exportService.ExportAsync(includedPages, outputPath, progress);
+            PdfExportResult result = await _exportService.ExportAsync(
+                includedPages,
+                outputPath,
+                progress,
+                protectedSourcePaths: protectedSourcePaths);
 
             if (OpenAfterSave)
             {
@@ -453,8 +488,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
         }
 
-        RecalculateOutputPositions();
-        NotifyWorkspaceStateChanged();
+        if (!_isBulkUpdating)
+        {
+            RecalculateOutputPositions();
+            NotifyWorkspaceStateChanged();
+        }
     }
 
     private void OnPageItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -512,9 +550,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         _disposed = true;
+        Pages.CollectionChanged -= OnPagesCollectionChanged;
         _thumbnailCts.Cancel();
         _thumbnailCts.Dispose();
-        _thumbnailConcurrency.Dispose();
-        Pages.CollectionChanged -= OnPagesCollectionChanged;
     }
 }
