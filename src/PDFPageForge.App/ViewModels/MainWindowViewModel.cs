@@ -68,11 +68,22 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private ImagePageSizeMode _imagePageSizeMode = ImagePageSizeMode.Original;
 
+    [ObservableProperty]
+    private OutputQualityMode _outputQualityMode = OutputQualityMode.Original;
+
     public IReadOnlyList<ImagePageSizeOption> ImagePageSizeOptions { get; } =
     [
         new(ImagePageSizeMode.Original, "Original"),
         new(ImagePageSizeMode.Letter, "US Letter"),
         new(ImagePageSizeMode.A4, "A4")
+    ];
+
+    public IReadOnlyList<OutputQualityOption> OutputQualityOptions { get; } =
+    [
+        new(OutputQualityMode.Original, "Original (Lossless)"),
+        new(OutputQualityMode.High, "High (200 DPI)"),
+        new(OutputQualityMode.Medium, "Medium (150 DPI)"),
+        new(OutputQualityMode.Compact, "Compact (100 DPI)")
     ];
 
     partial void OnImagePageSizeModeChanged(ImagePageSizeMode value)
@@ -452,7 +463,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 outputPath,
                 progress,
                 protectedSourcePaths: protectedSourcePaths,
-                imagePageSizeMode: ImagePageSizeMode);
+                imagePageSizeMode: ImagePageSizeMode,
+                outputQualityMode: OutputQualityMode);
 
             if (OpenAfterSave)
             {
@@ -579,3 +591,5 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 }
 
 public sealed record ImagePageSizeOption(ImagePageSizeMode Mode, string Label);
+
+public sealed record OutputQualityOption(OutputQualityMode Mode, string Label);

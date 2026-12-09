@@ -145,5 +145,35 @@ public sealed class PdfExportServiceTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task ExportAsync_OutputQualityCompact_SignificantlyReducesFileSizeAndPreservesPdfPages()
+    {
+        string scanPng = _workspace.CreateTexturedPng("phone_scan.png", 1600, 2000, dpiX: 72, dpiY: 72);
+        string pdfPath = _workspace.CreateSyntheticPdf("vector.pdf", (612, 792, "KEEP-VECTOR-TEXT"));
+
+        ImportResult imported = await _importer.ImportFilesAsync([scanPng, pdfPath]);
+        Assert.Equal(2, imported.Pages.Count);
+
+        string originalOut = Path.Combine(_workspace.RootDirectory, "original_quality.pdf");
+        PdfExportResult originalResult = await _sut.ExportAsync(
+            imported.Pages,
+            originalOut,
+            imagePageSizeMode: ImagePageSizeMode.Letter,
+            outputQualityMode: OutputQualityMode.Original);
+
+        string compactOut = Path.Combine(_workspace.RootDirectory, "compact_quality.pdf");
+        PdfExportResult compactResult = await _sut.ExportAsync(
+            imported.Pages,
+            compactOut,
+            imagePageSizeMode: ImagePageSizeMode.Letter,
+            outputQualityMode: OutputQualityMode.Compact);
+
+        Assert.True(compactResult.OutputFileSizeBytes < originalResult.OutputFileSizeBytes / 3);
+
+        using PdfDocument compactDoc = TestWorkspace.OpenPdfForInspection(compactOut);
+        Assert.Equal(2, compactDoc.PageCount);
+        Assert.Contains("KEEP-VECTOR-TEXT", TestWorkspace.ExtractRawPageContentText(compactDoc.Pages[1]));
+    }
+
     public void Dispose() => _workspace.Dispose();
 }

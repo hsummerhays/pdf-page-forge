@@ -173,6 +173,28 @@ public sealed class MainWindowViewModelTests : IDisposable
         Assert.Equal(612, outDoc.Pages[0].Height.Point, 1);
     }
 
+    [Fact]
+    public async Task OutputQualityMode_DefaultsToOriginal_AndAppliesSelectedQualityOnExport()
+    {
+        string scanPng = _workspace.CreateTexturedPng("scan.png", 1400, 1800, dpiX: 72, dpiY: 72);
+        await _sut.ImportDroppedFilesAsync([scanPng]);
+
+        Assert.Equal(OutputQualityMode.Original, _sut.OutputQualityMode);
+
+        string originalOut = Path.Combine(_workspace.RootDirectory, "vm_original.pdf");
+        _dialogService.SavePath = originalOut;
+        _sut.OpenAfterSave = false;
+        await _sut.SavePdfCommand.ExecuteAsync(null);
+
+        _sut.ImagePageSizeMode = ImagePageSizeMode.Letter;
+        _sut.OutputQualityMode = OutputQualityMode.Compact;
+        string compactOut = Path.Combine(_workspace.RootDirectory, "vm_compact.pdf");
+        _dialogService.SavePath = compactOut;
+        await _sut.SavePdfCommand.ExecuteAsync(null);
+
+        Assert.True(new FileInfo(compactOut).Length < new FileInfo(originalOut).Length / 3);
+    }
+
     public void Dispose()
     {
         _sut.Dispose();

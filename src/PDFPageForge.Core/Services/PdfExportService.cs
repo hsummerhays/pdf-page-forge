@@ -1,4 +1,6 @@
 using System.IO;
+using System.Windows;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using PDFPageForge.Core.Interfaces;
 using PDFPageForge.Core.Models;
@@ -16,7 +18,8 @@ public sealed class PdfExportService : IPdfExportService
         IProgress<double>? progress = null,
         CancellationToken cancellationToken = default,
         IReadOnlyCollection<string>? protectedSourcePaths = null,
-        ImagePageSizeMode imagePageSizeMode = ImagePageSizeMode.Original)
+        ImagePageSizeMode imagePageSizeMode = ImagePageSizeMode.Original,
+        OutputQualityMode outputQualityMode = OutputQualityMode.Original)
     {
         ArgumentNullException.ThrowIfNull(pages);
         if (pages.Count == 0)
@@ -72,6 +75,12 @@ public sealed class PdfExportService : IPdfExportService
                 outputDoc.Info.Title = Path.GetFileNameWithoutExtension(fullOutputPath);
                 outputDoc.Info.Creator = "PDFPageForge";
 
+                if (outputQualityMode != OutputQualityMode.Original)
+                {
+                    outputDoc.Options.CompressContentStreams = true;
+                    outputDoc.Options.FlateEncodeMode = PdfFlateEncodeMode.BestCompression;
+                }
+
                 int total = pages.Count;
                 for (int i = 0; i < total; i++)
                 {
@@ -84,7 +93,7 @@ public sealed class PdfExportService : IPdfExportService
                     }
                     else
                     {
-                        AppendImagePage(outputDoc, item, disposables, imagePageSizeMode);
+                        AppendImagePage(outputDoc, item, disposables, imagePageSizeMode, outputQualityMode);
                     }
 
                     progress?.Report((double)(i + 1) / total);
@@ -162,13 +171,19 @@ public sealed class PdfExportService : IPdfExportService
         PdfDocument outputDoc,
         PageItem item,
         List<IDisposable> disposables,
-        ImagePageSizeMode imagePageSizeMode)
+        ImagePageSizeMode imagePageSizeMode,
+        OutputQualityMode outputQualityMode)
     {
-        Stream imageStream = OpenImageStreamForPdf(item, disposables);
+        (double targetWidth, double targetHeight) = item.GetTargetPageSize(imagePageSizeMode);
+
+        Stream imageStream = OpenImageStreamForPdf(
+            item,
+            disposables,
+            targetWidth,
+            targetHeight,
+            outputQualityMode);
         XImage xImage = XImage.FromStream(imageStream);
         disposables.Add(xImage);
-
-        (double targetWidth, double targetHeight) = item.GetTargetPageSize(imagePageSizeMode);
 
         PdfPage page = outputDoc.AddPage();
         page.Width = XUnit.FromPoint(targetWidth);
@@ -201,8 +216,23 @@ public sealed class PdfExportService : IPdfExportService
         }
     }
 
-    private static Stream OpenImageStreamForPdf(PageItem item, List<IDisposable> disposables)
+    private static Stream OpenImageStreamForPdf(
+        PageItem item,
+        List<IDisposable> disposables,
+        double targetWidthPoints,
+        double targetHeightPoints,
+        OutputQualityMode outputQualityMode)
     {
+        if (outputQualityMode != OutputQualityMode.Original)
+        {
+            return CreateCompressedImageStream(
+                item,
+                disposables,
+                targetWidthPoints,
+                targetHeightPoints,
+                outputQualityMode);
+        }
+
         string ext = Path.GetExtension(item.SourceFilePath);
         if (!ext.Equals(".tif", StringComparison.OrdinalIgnoreCase) &&
             !ext.Equals(".tiff", StringComparison.OrdinalIgnoreCase))
@@ -245,6 +275,98 @@ public sealed class PdfExportService : IPdfExportService
         pngStream.Position = 0;
 
         return pngStream;
+    }
+
+    private static MemoryStream CreateCompressedImageStream(
+        PageItem item,
+        List<IDisposable> disposables,
+        double targetWidthPoints,
+        double targetHeightPoints,
+        OutputQualityMode outputQualityMode)
+    {
+        (int maxDpi, int jpegQuality) = outputQualityMode switch
+        {
+            OutputQualityMode.High => (200, 85),
+            OutputQualityMode.Medium => (150, 75),
+            OutputQualityMode.Compact => (100, 60),
+            _ => (300, 95)
+        };
+
+        using var sourceStream = new FileStream(
+            item.SourceFilePath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete);
+
+        var decoder = BitmapDecoder.Create(
+            sourceStream,
+            BitmapCreateOptions.PreservePixelFormat,
+            BitmapCacheOption.OnLoad);
+
+        int frameIndex = item.SourcePageNumber - 1;
+        if (frameIndex < 0 || frameIndex >= decoder.Frames.Count)
+        {
+            throw new InvalidOperationException(
+                $"Image frame {item.SourcePageNumber} is out of range for '{item.SourceFileName}'.");
+        }
+
+        BitmapSource frame = decoder.Frames[frameIndex];
+
+        int maxPixelWidth = Math.Max(1, (int)Math.Round((targetWidthPoints / 72.0) * maxDpi));
+        int maxPixelHeight = Math.Max(1, (int)Math.Round((targetHeightPoints / 72.0) * maxDpi));
+
+        double scaleX = (double)maxPixelWidth / frame.PixelWidth;
+        double scaleY = (double)maxPixelHeight / frame.PixelHeight;
+        double scale = Math.Min(1.0, Math.Min(scaleX, scaleY));
+
+        if (scale < 1.0)
+        {
+            frame = new TransformedBitmap(frame, new ScaleTransform(scale, scale));
+        }
+
+        // Composite transparent images onto white so JPEG encoding does not turn alpha black.
+        if (HasAlphaChannel(frame.Format))
+        {
+            var visual = new DrawingVisual();
+            using (DrawingContext dc = visual.RenderOpen())
+            {
+                dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, frame.PixelWidth, frame.PixelHeight));
+                dc.DrawImage(frame, new Rect(0, 0, frame.PixelWidth, frame.PixelHeight));
+            }
+
+            var rtb = new RenderTargetBitmap(
+                frame.PixelWidth,
+                frame.PixelHeight,
+                96,
+                96,
+                PixelFormats.Pbgra32);
+            rtb.Render(visual);
+            frame = rtb;
+        }
+
+        var jpegStream = new MemoryStream();
+        disposables.Add(jpegStream);
+
+        var encoder = new JpegBitmapEncoder
+        {
+            QualityLevel = jpegQuality
+        };
+        encoder.Frames.Add(BitmapFrame.Create(frame));
+        encoder.Save(jpegStream);
+        jpegStream.Position = 0;
+
+        return jpegStream;
+    }
+
+    private static bool HasAlphaChannel(PixelFormat format)
+    {
+        return format == PixelFormats.Bgra32
+            || format == PixelFormats.Pbgra32
+            || format == PixelFormats.Rgba64
+            || format == PixelFormats.Prgba64
+            || format == PixelFormats.Rgba128Float
+            || format == PixelFormats.Prgba128Float
+            || format == PixelFormats.Indexed8;
     }
 
     private static void EnsureNotSourceFile(string sourcePath, string fullOutputPath, string displayName)

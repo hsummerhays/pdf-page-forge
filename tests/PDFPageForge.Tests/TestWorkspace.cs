@@ -93,6 +93,47 @@ internal sealed class TestWorkspace : IDisposable
         return path;
     }
 
+    public string CreateTexturedPng(
+        string fileName,
+        int pixelWidth,
+        int pixelHeight,
+        double dpiX = 72.0,
+        double dpiY = 72.0)
+    {
+        string path = Path.Combine(RootDirectory, fileName);
+        int stride = pixelWidth * 4;
+        byte[] pixels = new byte[pixelHeight * stride];
+        var rng = new Random(42);
+        for (int y = 0; y < pixelHeight; y++)
+        {
+            for (int x = 0; x < pixelWidth; x++)
+            {
+                int idx = y * stride + x * 4;
+                pixels[idx] = (byte)((x * 3 + rng.Next(40)) & 0xFF);
+                pixels[idx + 1] = (byte)((y * 5 + rng.Next(40)) & 0xFF);
+                pixels[idx + 2] = (byte)(((x + y) * 2 + rng.Next(40)) & 0xFF);
+                pixels[idx + 3] = 255;
+            }
+        }
+
+        var bitmap = BitmapSource.Create(
+            pixelWidth,
+            pixelHeight,
+            dpiX,
+            dpiY,
+            PixelFormats.Bgra32,
+            null,
+            pixels,
+            stride);
+        bitmap.Freeze();
+
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = File.Create(path);
+        encoder.Save(stream);
+        return path;
+    }
+
     public string CreateCorruptedFile(string fileName, string content = "not a valid document")
     {
         string path = Path.Combine(RootDirectory, fileName);
