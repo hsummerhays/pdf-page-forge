@@ -102,5 +102,48 @@ public sealed class PdfExportServiceTests : IDisposable
                 protectedSourcePaths: [uncheckedPdf, includedPdf]));
     }
 
+    [Fact]
+    public async Task ExportAsync_AppliesImagePageSizeWithAutoOrientation_AndLeavesPdfPagesUnchanged()
+    {
+        string portraitImg = _workspace.CreateSyntheticImage("portrait.png", 100, 200, dpiX: 72, dpiY: 72);
+        string landscapeImg = _workspace.CreateSyntheticImage("landscape.png", 300, 150, dpiX: 72, dpiY: 72);
+        string pdfPath = _workspace.CreateSyntheticPdf("custom_pdf.pdf", (500, 700, "KEEP-SIZE"));
+
+        ImportResult imported = await _importer.ImportFilesAsync([portraitImg, landscapeImg, pdfPath]);
+        Assert.Equal(3, imported.Pages.Count);
+
+        string letterOut = Path.Combine(_workspace.RootDirectory, "letter_out.pdf");
+        await _sut.ExportAsync(imported.Pages, letterOut, imagePageSizeMode: ImagePageSizeMode.Letter);
+
+        using (PdfDocument letterDoc = TestWorkspace.OpenPdfForInspection(letterOut))
+        {
+            // Portrait image -> Portrait US Letter (612 x 792)
+            Assert.Equal(612, letterDoc.Pages[0].Width.Point, 1);
+            Assert.Equal(792, letterDoc.Pages[0].Height.Point, 1);
+
+            // Landscape image -> Landscape US Letter (792 x 612)
+            Assert.Equal(792, letterDoc.Pages[1].Width.Point, 1);
+            Assert.Equal(612, letterDoc.Pages[1].Height.Point, 1);
+
+            // PDF page -> Keeps original 500 x 700
+            Assert.Equal(500, letterDoc.Pages[2].Width.Point, 1);
+            Assert.Equal(700, letterDoc.Pages[2].Height.Point, 1);
+        }
+
+        string a4Out = Path.Combine(_workspace.RootDirectory, "a4_out.pdf");
+        await _sut.ExportAsync(imported.Pages, a4Out, imagePageSizeMode: ImagePageSizeMode.A4);
+
+        using (PdfDocument a4Doc = TestWorkspace.OpenPdfForInspection(a4Out))
+        {
+            // Portrait image -> Portrait A4 (~595.3 x 841.9)
+            Assert.InRange(a4Doc.Pages[0].Width.Point, 594.5, 596.0);
+            Assert.InRange(a4Doc.Pages[0].Height.Point, 841.0, 842.5);
+
+            // Landscape image -> Landscape A4 (~841.9 x 595.3)
+            Assert.InRange(a4Doc.Pages[1].Width.Point, 841.0, 842.5);
+            Assert.InRange(a4Doc.Pages[1].Height.Point, 594.5, 596.0);
+        }
+    }
+
     public void Dispose() => _workspace.Dispose();
 }

@@ -151,6 +151,28 @@ public sealed class MainWindowViewModelTests : IDisposable
         _sut.Dispose();
     }
 
+    [Fact]
+    public async Task ImagePageSizeMode_DefaultsToOriginal_UpdatesDimensions_AndExportsSelectedSize()
+    {
+        string landscapeImg = _workspace.CreateSyntheticImage("wide.png", 400, 200, dpiX: 72, dpiY: 72);
+        await _sut.ImportDroppedFilesAsync([landscapeImg]);
+
+        Assert.Equal(ImagePageSizeMode.Original, _sut.ImagePageSizeMode);
+        Assert.Contains("400 × 200 pt", _sut.Pages[0].FormattedDimensions);
+
+        _sut.ImagePageSizeMode = ImagePageSizeMode.Letter;
+        Assert.Contains("792 × 612 pt", _sut.Pages[0].FormattedDimensions);
+
+        string outPath = Path.Combine(_workspace.RootDirectory, "vm_letter.pdf");
+        _dialogService.SavePath = outPath;
+        _sut.OpenAfterSave = false;
+        await _sut.SavePdfCommand.ExecuteAsync(null);
+
+        using PdfDocument outDoc = TestWorkspace.OpenPdfForInspection(outPath);
+        Assert.Equal(792, outDoc.Pages[0].Width.Point, 1);
+        Assert.Equal(612, outDoc.Pages[0].Height.Point, 1);
+    }
+
     public void Dispose()
     {
         _sut.Dispose();

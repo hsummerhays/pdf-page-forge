@@ -9,5 +9,6 @@ public interface IPdfExportService
         string outputPath,
         IProgress<double>? progress = null,
         CancellationToken cancellationToken = default,
-        IReadOnlyCollection<string>? protectedSourcePaths = null);
+        IReadOnlyCollection<string>? protectedSourcePaths = null,
+        ImagePageSizeMode imagePageSizeMode = ImagePageSizeMode.Original);
 }

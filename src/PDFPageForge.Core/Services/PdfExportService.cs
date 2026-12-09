@@ -15,7 +15,8 @@ public sealed class PdfExportService : IPdfExportService
         string outputPath,
         IProgress<double>? progress = null,
         CancellationToken cancellationToken = default,
-        IReadOnlyCollection<string>? protectedSourcePaths = null)
+        IReadOnlyCollection<string>? protectedSourcePaths = null,
+        ImagePageSizeMode imagePageSizeMode = ImagePageSizeMode.Original)
     {
         ArgumentNullException.ThrowIfNull(pages);
         if (pages.Count == 0)
@@ -83,7 +84,7 @@ public sealed class PdfExportService : IPdfExportService
                     }
                     else
                     {
-                        AppendImagePage(outputDoc, item, disposables);
+                        AppendImagePage(outputDoc, item, disposables, imagePageSizeMode);
                     }
 
                     progress?.Report((double)(i + 1) / total);
@@ -160,19 +161,38 @@ public sealed class PdfExportService : IPdfExportService
     private static void AppendImagePage(
         PdfDocument outputDoc,
         PageItem item,
-        List<IDisposable> disposables)
+        List<IDisposable> disposables,
+        ImagePageSizeMode imagePageSizeMode)
     {
         Stream imageStream = OpenImageStreamForPdf(item, disposables);
         XImage xImage = XImage.FromStream(imageStream);
         disposables.Add(xImage);
 
+        (double targetWidth, double targetHeight) = item.GetTargetPageSize(imagePageSizeMode);
+
         PdfPage page = outputDoc.AddPage();
-        page.Width = XUnit.FromPoint(item.WidthPoints);
-        page.Height = XUnit.FromPoint(item.HeightPoints);
+        page.Width = XUnit.FromPoint(targetWidth);
+        page.Height = XUnit.FromPoint(targetHeight);
+
+        double drawX = 0;
+        double drawY = 0;
+        double drawWidth = targetWidth;
+        double drawHeight = targetHeight;
+
+        if (imagePageSizeMode != ImagePageSizeMode.Original &&
+            item.WidthPoints > 0 &&
+            item.HeightPoints > 0)
+        {
+            double scale = Math.Min(targetWidth / item.WidthPoints, targetHeight / item.HeightPoints);
+            drawWidth = item.WidthPoints * scale;
+            drawHeight = item.HeightPoints * scale;
+            drawX = (targetWidth - drawWidth) / 2.0;
+            drawY = (targetHeight - drawHeight) / 2.0;
+        }
 
         using (XGraphics gfx = XGraphics.FromPdfPage(page))
         {
-            gfx.DrawImage(xImage, 0, 0, page.Width.Point, page.Height.Point);
+            gfx.DrawImage(xImage, drawX, drawY, drawWidth, drawHeight);
         }
 
         if (item.RotationDegrees != 0)

@@ -20,7 +20,22 @@ public sealed partial class PageItemViewModel : ObservableObject
     public int SourcePageNumber => Model.SourcePageNumber;
     public SourceDocumentType SourceType => Model.SourceType;
     public string SourceTypeLabel => Model.SourceType == SourceDocumentType.Pdf ? "PDF" : "IMG";
-    public string FormattedDimensions => Model.FormattedDimensions;
+    public string FormattedDimensions => Model.GetFormattedDimensions(_imagePageSizeMode);
+
+    private ImagePageSizeMode _imagePageSizeMode = ImagePageSizeMode.Original;
+    public ImagePageSizeMode ImagePageSizeMode
+    {
+        get => _imagePageSizeMode;
+        set
+        {
+            if (_imagePageSizeMode != value)
+            {
+                _imagePageSizeMode = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(FormattedDimensions));
+            }
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(OutputPositionDisplay))]

@@ -65,6 +65,24 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _openAfterSave = true;
 
+    [ObservableProperty]
+    private ImagePageSizeMode _imagePageSizeMode = ImagePageSizeMode.Original;
+
+    public IReadOnlyList<ImagePageSizeOption> ImagePageSizeOptions { get; } =
+    [
+        new(ImagePageSizeMode.Original, "Original"),
+        new(ImagePageSizeMode.Letter, "US Letter"),
+        new(ImagePageSizeMode.A4, "A4")
+    ];
+
+    partial void OnImagePageSizeModeChanged(ImagePageSizeMode value)
+    {
+        foreach (PageItemViewModel page in Pages)
+        {
+            page.ImagePageSizeMode = value;
+        }
+    }
+
     public bool IsNotBusy => !IsBusy;
     public int SourceFileCount => Pages.Select(p => p.SourceDocumentId).Distinct().Count();
     public int TotalPageCount => Pages.Count;
@@ -126,7 +144,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             {
                 foreach (PageItem page in result.Pages)
                 {
-                    var vm = new PageItemViewModel(page);
+                    var vm = new PageItemViewModel(page)
+                    {
+                        ImagePageSizeMode = ImagePageSizeMode
+                    };
                     Pages.Add(vm);
                     addedViewModels.Add(vm);
                 }
@@ -430,7 +451,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 includedPages,
                 outputPath,
                 progress,
-                protectedSourcePaths: protectedSourcePaths);
+                protectedSourcePaths: protectedSourcePaths,
+                imagePageSizeMode: ImagePageSizeMode);
 
             if (OpenAfterSave)
             {
@@ -555,3 +577,5 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _thumbnailCts.Dispose();
     }
 }
+
+public sealed record ImagePageSizeOption(ImagePageSizeMode Mode, string Label);

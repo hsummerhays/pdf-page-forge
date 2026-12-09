@@ -64,6 +64,22 @@
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Image page size:"
+                               VerticalAlignment="Center"
+                               Margin="0,0,6,0"
+                               FontSize="12.5"
+                               Foreground="#475569" />
+                    <ComboBox ItemsSource="{Binding ImagePageSizeOptions}"
+                              SelectedValue="{Binding ImagePageSizeMode, Mode=TwoWay}"
+                              SelectedValuePath="Mode"
+                              DisplayMemberPath="Label"
+                              IsEnabled="{Binding IsNotBusy}"
+                              Width="104"
+                              Padding="8,4"
+                              VerticalAlignment="Center"
+                              Margin="0,0,16,0"
+                              FontSize="12.5"
+                              ToolTip="Output page size for imported images (PDF pages keep their original size)" />
                     <CheckBox Content="Open PDF after saving"
                               IsChecked="{Binding OpenAfterSave}"
                               VerticalAlignment="Center"

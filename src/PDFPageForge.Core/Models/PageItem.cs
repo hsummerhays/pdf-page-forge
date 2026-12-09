@@ -28,15 +28,36 @@ public sealed class PageItem
     public double EffectiveHeightPoints =>
         RotationDegrees is 90 or 270 ? WidthPoints : HeightPoints;
 
-    public string FormattedDimensions
+    public (double WidthPoints, double HeightPoints) GetTargetPageSize(ImagePageSizeMode imagePageSizeMode)
     {
-        get
+        if (SourceType == SourceDocumentType.Pdf || imagePageSizeMode == ImagePageSizeMode.Original)
         {
-            double widthInches = EffectiveWidthPoints / 72.0;
-            double heightInches = EffectiveHeightPoints / 72.0;
-            return $"{widthInches:F1} × {heightInches:F1} in ({EffectiveWidthPoints:F0} × {EffectiveHeightPoints:F0} pt)";
+            return (WidthPoints, HeightPoints);
         }
+
+        (double shortSide, double longSide) = imagePageSizeMode switch
+        {
+            ImagePageSizeMode.Letter => (612.0, 792.0),
+            ImagePageSizeMode.A4 => (595.2756, 841.8898),
+            _ => (WidthPoints, HeightPoints)
+        };
+
+        bool isLandscape = WidthPoints > HeightPoints;
+        return isLandscape ? (longSide, shortSide) : (shortSide, longSide);
     }
+
+    public string GetFormattedDimensions(ImagePageSizeMode imagePageSizeMode)
+    {
+        (double baseWidth, double baseHeight) = GetTargetPageSize(imagePageSizeMode);
+        double effectiveWidth = RotationDegrees is 90 or 270 ? baseHeight : baseWidth;
+        double effectiveHeight = RotationDegrees is 90 or 270 ? baseWidth : baseHeight;
+
+        double widthInches = effectiveWidth / 72.0;
+        double heightInches = effectiveHeight / 72.0;
+        return $"{widthInches:F1} × {heightInches:F1} in ({effectiveWidth:F0} × {effectiveHeight:F0} pt)";
+    }
+
+    public string FormattedDimensions => GetFormattedDimensions(ImagePageSizeMode.Original);
 
     public static int NormalizeRotation(int degrees)
     {

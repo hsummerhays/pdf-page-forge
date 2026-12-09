@@ -89,7 +89,7 @@ The visual workspace displays:
 
 - Combine selected pages into a single PDF.
 - Preserve original PDF page dimensions, orientation, vector graphics, and selectable text without rasterizing existing PDF pages.
-- Preserve image aspect ratios and determine page sizes using image DPI.
+- Preserve image aspect ratios and determine page sizes using image DPI, with optional **Original**, **US Letter**, or **A4** output page sizing (automatic orientation and fit-to-page).
 - Save the assembled document under a new filename.
 - Confirm before overwriting an existing file.
 - Protect loaded source files from accidental overwriting.
