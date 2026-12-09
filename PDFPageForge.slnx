@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PDFPageForge.App/PDFPageForge.App.csproj" />
+    <Project Path="src/PDFPageForge.Core/PDFPageForge.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PDFPageForge.Tests/PDFPageForge.Tests.csproj" />
+  </Folder>
+</Solution>

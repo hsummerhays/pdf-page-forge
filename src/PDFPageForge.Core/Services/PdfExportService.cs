@@ -1,0 +1,236 @@
+using System.IO;
+using System.Windows.Media.Imaging;
+using PDFPageForge.Core.Interfaces;
+using PDFPageForge.Core.Models;
+using PdfSharp.Drawing;
+using PdfSharp.Pdf;
+using PdfSharp.Pdf.IO;
+
+namespace PDFPageForge.Core.Services;
+
+public sealed class PdfExportService : IPdfExportService
+{
+    public Task<PdfExportResult> ExportAsync(
+        IReadOnlyList<PageItem> pages,
+        string outputPath,
+        IProgress<double>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(pages);
+        if (pages.Count == 0)
+        {
+            throw new ArgumentException("At least one page must be selected for export.", nameof(pages));
+        }
+
+        if (string.IsNullOrWhiteSpace(outputPath))
+        {
+            throw new ArgumentException("Output path cannot be empty.", nameof(outputPath));
+        }
+
+        string fullOutputPath = Path.GetFullPath(outputPath);
+
+        // Protect all loaded source files from accidental overwrite.
+        foreach (PageItem page in pages)
+        {
+            string fullSourcePath = Path.GetFullPath(page.SourceFilePath);
+            if (string.Equals(fullSourcePath, fullOutputPath, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    $"Cannot overwrite the loaded source file '{page.SourceFileName}'. Choose a different output filename.");
+            }
+        }
+
+        return Task.Run(() =>
+        {
+            string? outputDirectory = Path.GetDirectoryName(fullOutputPath);
+            if (string.IsNullOrWhiteSpace(outputDirectory))
+            {
+                throw new InvalidOperationException("Invalid output directory.");
+            }
+
+            Directory.CreateDirectory(outputDirectory);
+
+            string tempPath = Path.Combine(
+                outputDirectory,
+                $".{Path.GetFileName(fullOutputPath)}.{Guid.NewGuid():N}.tmp");
+
+            var openedPdfs = new Dictionary<string, PdfDocument>(StringComparer.OrdinalIgnoreCase);
+            var disposables = new List<IDisposable>();
+
+            try
+            {
+                using var outputDoc = new PdfDocument();
+                outputDoc.Info.Title = Path.GetFileNameWithoutExtension(fullOutputPath);
+                outputDoc.Info.Creator = "PDFPageForge";
+
+                int total = pages.Count;
+                for (int i = 0; i < total; i++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    PageItem item = pages[i];
+                    if (item.SourceType == SourceDocumentType.Pdf)
+                    {
+                        AppendPdfPage(outputDoc, item, openedPdfs, disposables);
+                    }
+                    else
+                    {
+                        AppendImagePage(outputDoc, item, disposables);
+                    }
+
+                    progress?.Report((double)(i + 1) / total);
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                outputDoc.Save(tempPath);
+
+                File.Move(tempPath, fullOutputPath, overwrite: true);
+
+                var outputInfo = new FileInfo(fullOutputPath);
+                return new PdfExportResult
+                {
+                    OutputPath = fullOutputPath,
+                    ExportedPageCount = total,
+                    OutputFileSizeBytes = outputInfo.Length
+                };
+            }
+            catch
+            {
+                TryDeleteFile(tempPath);
+                throw;
+            }
+            finally
+            {
+                foreach (PdfDocument doc in openedPdfs.Values)
+                {
+                    doc.Dispose();
+                }
+
+                foreach (IDisposable disposable in disposables)
+                {
+                    disposable.Dispose();
+                }
+            }
+        }, cancellationToken);
+    }
+
+    private static void AppendPdfPage(
+        PdfDocument outputDoc,
+        PageItem item,
+        Dictionary<string, PdfDocument> openedPdfs,
+        List<IDisposable> disposables)
+    {
+        if (!openedPdfs.TryGetValue(item.SourceFilePath, out PdfDocument? sourceDoc))
+        {
+            var stream = new FileStream(
+                item.SourceFilePath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            disposables.Add(stream);
+
+            sourceDoc = PdfReader.Open(stream, PdfDocumentOpenMode.Import);
+            openedPdfs[item.SourceFilePath] = sourceDoc;
+        }
+
+        int pageIndex = item.SourcePageNumber - 1;
+        if (pageIndex < 0 || pageIndex >= sourceDoc.PageCount)
+        {
+            throw new InvalidOperationException(
+                $"Page {item.SourcePageNumber} is out of range for '{item.SourceFileName}'.");
+        }
+
+        PdfPage sourcePage = sourceDoc.Pages[pageIndex];
+        PdfPage addedPage = outputDoc.AddPage(sourcePage);
+
+        if (item.RotationDegrees != 0)
+        {
+            addedPage.Rotate = PageItem.NormalizeRotation(addedPage.Rotate + item.RotationDegrees);
+        }
+    }
+
+    private static void AppendImagePage(
+        PdfDocument outputDoc,
+        PageItem item,
+        List<IDisposable> disposables)
+    {
+        Stream imageStream = OpenImageStreamForPdf(item, disposables);
+        XImage xImage = XImage.FromStream(imageStream);
+        disposables.Add(xImage);
+
+        PdfPage page = outputDoc.AddPage();
+        page.Width = XUnit.FromPoint(item.WidthPoints);
+        page.Height = XUnit.FromPoint(item.HeightPoints);
+
+        using (XGraphics gfx = XGraphics.FromPdfPage(page))
+        {
+            gfx.DrawImage(xImage, 0, 0, page.Width.Point, page.Height.Point);
+        }
+
+        if (item.RotationDegrees != 0)
+        {
+            page.Rotate = item.RotationDegrees;
+        }
+    }
+
+    private static Stream OpenImageStreamForPdf(PageItem item, List<IDisposable> disposables)
+    {
+        string ext = Path.GetExtension(item.SourceFilePath);
+        if (!ext.Equals(".tif", StringComparison.OrdinalIgnoreCase) &&
+            !ext.Equals(".tiff", StringComparison.OrdinalIgnoreCase))
+        {
+            var fileStream = new FileStream(
+                item.SourceFilePath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            disposables.Add(fileStream);
+            return fileStream;
+        }
+
+        // Extract the specific TIFF frame losslessly as PNG so multi-page TIFFs
+        // and all TIFF compressions are embedded cleanly without degradation.
+        using var tiffStream = new FileStream(
+            item.SourceFilePath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete);
+
+        var decoder = new TiffBitmapDecoder(
+            tiffStream,
+            BitmapCreateOptions.PreservePixelFormat,
+            BitmapCacheOption.OnLoad);
+
+        int frameIndex = item.SourcePageNumber - 1;
+        if (frameIndex < 0 || frameIndex >= decoder.Frames.Count)
+        {
+            throw new InvalidOperationException(
+                $"TIFF frame {item.SourcePageNumber} is out of range for '{item.SourceFileName}'.");
+        }
+
+        var pngStream = new MemoryStream();
+        disposables.Add(pngStream);
+
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(decoder.Frames[frameIndex]));
+        encoder.Save(pngStream);
+        pngStream.Position = 0;
+
+        return pngStream;
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch
+        {
+            // Best-effort cleanup of temporary file.
+        }
+    }
+}

@@ -1,0 +1,420 @@
+﻿<Window x:Class="PDFPageForge.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="clr-namespace:PDFPageForge.App.ViewModels"
+        mc:Ignorable="d"
+        Title="PDFPageForge — Assemble. Arrange. Combine."
+        Width="1060"
+        Height="720"
+        MinWidth="820"
+        MinHeight="540"
+        WindowStartupLocation="CenterScreen"
+        Background="#F8FAFC"
+        AllowDrop="True"
+        DragOver="Window_DragOver"
+        Drop="Window_Drop"
+        PreviewKeyDown="Window_PreviewKeyDown">
+
+    <Window.InputBindings>
+        <KeyBinding Key="O" Modifiers="Control" Command="{Binding AddFilesCommand}" />
+        <KeyBinding Key="S" Modifiers="Control+Shift" Command="{Binding SavePdfCommand}" />
+        <KeyBinding Key="Delete" Command="{Binding RemoveHighlightedCommand}" />
+    </Window.InputBindings>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Header & App Title -->
+        <Border Grid.Row="0"
+                Background="#FFFFFF"
+                BorderBrush="#E2E8F0"
+                BorderThickness="0,0,0,1"
+                Padding="16,10">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="#2563EB"
+                            CornerRadius="6"
+                            Width="28"
+                            Height="28"
+                            Margin="0,0,10,0">
+                        <TextBlock Text="PF"
+                                   Foreground="#FFFFFF"
+                                   FontWeight="Bold"
+                                   FontSize="13"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="PDFPageForge"
+                                   FontSize="16"
+                                   FontWeight="Bold"
+                                   Foreground="#0F172A" />
+                        <TextBlock Text="Your documents. Your order. Your computer."
+                                   FontSize="11"
+                                   Foreground="#64748B" />
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <CheckBox Content="Open PDF after saving"
+                              IsChecked="{Binding OpenAfterSave}"
+                              VerticalAlignment="Center"
+                              Margin="0,0,14,0"
+                              FontSize="12.5"
+                              Foreground="#334155" />
+                    <Button Content="Save as PDF"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Command="{Binding SavePdfCommand}"
+                            ToolTip="Combine checked pages into a new PDF (Ctrl+Shift+S)" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Action Toolbar -->
+        <Border Grid.Row="1"
+                Background="#F1F5F9"
+                BorderBrush="#E2E8F0"
+                BorderThickness="0,0,0,1"
+                Padding="16,8">
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="+ Add Files"
+                        Style="{StaticResource ToolbarButtonStyle}"
+                        Command="{Binding AddFilesCommand}"
+                        ToolTip="Add PDF or image files (Ctrl+O)" />
+
+                <Border Width="1" Height="22" Background="#CBD5E1" Margin="4,0,10,0" />
+
+                <Button Content="Select All"
+                        Style="{StaticResource ToolbarButtonStyle}"
+                        Command="{Binding SelectAllCommand}"
+                        ToolTip="Check all pages for inclusion in output PDF (Ctrl+A)" />
+
+                <Button Content="Deselect All"
+                        Style="{StaticResource ToolbarButtonStyle}"
+                        Command="{Binding DeselectAllCommand}"
+                        ToolTip="Uncheck all pages" />
+
+                <Border Width="1" Height="22" Background="#CBD5E1" Margin="4,0,10,0" />
+
+                <Button Content="↺ Rotate Left"
+                        Style="{StaticResource ToolbarButtonStyle}"
+                        Command="{Binding RotateLeftCommand}"
+                        ToolTip="Rotate highlighted page(s) 90° counterclockwise" />
+
+                <Button Content="↻ Rotate Right"
+                        Style="{StaticResource ToolbarButtonStyle}"
+                        Command="{Binding RotateRightCommand}"
+                        ToolTip="Rotate highlighted page(s) 90° clockwise" />
+
+                <Button Content="↑ Move Up"
+                        Style="{StaticResource ToolbarButtonStyle}"
+                        Command="{Binding MoveUpCommand}"
+                        ToolTip="Move highlighted page(s) up" />
+
+                <Button Content="↓ Move Down"
+                        Style="{StaticResource ToolbarButtonStyle}"
+                        Command="{Binding MoveDownCommand}"
+                        ToolTip="Move highlighted page(s) down" />
+
+                <Border Width="1" Height="22" Background="#CBD5E1" Margin="4,0,10,0" />
+
+                <Button Content="Remove"
+                        Style="{StaticResource ToolbarButtonStyle}"
+                        Command="{Binding RemoveHighlightedCommand}"
+                        ToolTip="Remove highlighted page(s) from workspace (Delete)" />
+
+                <Button Content="Clear"
+                        Style="{StaticResource ToolbarButtonStyle}"
+                        Command="{Binding ClearWorkspaceCommand}"
+                        ToolTip="Clear all pages from workspace" />
+            </WrapPanel>
+        </Border>
+
+        <!-- Main Workspace -->
+        <Grid Grid.Row="2" Margin="16,12">
+            <!-- Page List -->
+            <ListBox x:Name="PagesListBox"
+                     ItemsSource="{Binding Pages}"
+                     SelectionMode="Extended"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     ScrollViewer.CanContentScroll="True"
+                     VirtualizingPanel.IsVirtualizing="True"
+                     VirtualizingPanel.VirtualizationMode="Recycling"
+                     AllowDrop="True"
+                     PreviewMouseLeftButtonDown="PagesListBox_PreviewMouseLeftButtonDown"
+                     PreviewMouseMove="PagesListBox_PreviewMouseMove"
+                     DragOver="PagesListBox_DragOver"
+                     Drop="PagesListBox_Drop">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="IsSelected" Value="{Binding IsHighlighted, Mode=TwoWay}" />
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="Margin" Value="0,0,0,8" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border x:Name="CardBorder"
+                                            Background="#FFFFFF"
+                                            BorderBrush="#E2E8F0"
+                                            BorderThickness="1.5"
+                                            CornerRadius="8"
+                                            Padding="12,10">
+                                        <ContentPresenter />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="CardBorder" Property="BorderBrush" Value="#94A3B8" />
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="CardBorder" Property="Background" Value="#EFF6FF" />
+                                            <Setter TargetName="CardBorder" Property="BorderBrush" Value="#2563EB" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+
+                <ListBox.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:PageItemViewModel}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Drag Grip -->
+                            <TextBlock Grid.Column="0"
+                                       Text="⋮⋮"
+                                       FontSize="16"
+                                       Foreground="#94A3B8"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,10,0"
+                                       ToolTip="Drag to reorder" />
+
+                            <!-- Inclusion Checkbox -->
+                            <CheckBox Grid.Column="1"
+                                      IsChecked="{Binding IsIncluded, Mode=TwoWay}"
+                                      VerticalAlignment="Center"
+                                      Margin="0,0,12,0"
+                                      ToolTip="Include this page in the generated PDF">
+                                <CheckBox.LayoutTransform>
+                                    <ScaleTransform ScaleX="1.15" ScaleY="1.15" />
+                                </CheckBox.LayoutTransform>
+                            </CheckBox>
+
+                            <!-- Output Position Badge -->
+                            <Border Grid.Column="2"
+                                    MinWidth="66"
+                                    Padding="8,4"
+                                    CornerRadius="5"
+                                    VerticalAlignment="Center"
+                                    Margin="0,0,14,0">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="#DBEAFE" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsIncluded}" Value="False">
+                                                <Setter Property="Background" Value="#F1F5F9" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <TextBlock Text="{Binding OutputPositionDisplay}"
+                                           HorizontalAlignment="Center"
+                                           FontWeight="SemiBold"
+                                           FontSize="12">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="#1D4ED8" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsIncluded}" Value="False">
+                                                    <Setter Property="Foreground" Value="#64748B" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Border>
+
+                            <!-- Thumbnail Preview -->
+                            <Border Grid.Column="3"
+                                    Width="76"
+                                    Height="96"
+                                    Background="#F8FAFC"
+                                    BorderBrush="#CBD5E1"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Margin="0,0,16,0"
+                                    ClipToBounds="True">
+                                <Grid>
+                                    <Image Source="{Binding Thumbnail}"
+                                           Stretch="Uniform"
+                                           Margin="3"
+                                           RenderOptions.BitmapScalingMode="HighQuality">
+                                        <Image.LayoutTransform>
+                                            <RotateTransform Angle="{Binding RotationDegrees}" />
+                                        </Image.LayoutTransform>
+                                    </Image>
+                                    <TextBlock Text="..."
+                                               Foreground="#94A3B8"
+                                               FontSize="14"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               Visibility="{Binding IsThumbnailLoading, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                </Grid>
+                            </Border>
+
+                            <!-- Page Metadata -->
+                            <StackPanel Grid.Column="4" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding SourceFileName}"
+                                           FontSize="14"
+                                           FontWeight="SemiBold"
+                                           Foreground="#0F172A"
+                                           TextTrimming="CharacterEllipsis" />
+
+                                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                    <Border Background="#E2E8F0"
+                                            CornerRadius="4"
+                                            Padding="6,2"
+                                            Margin="0,0,8,0">
+                                        <TextBlock Text="{Binding SourceTypeLabel}"
+                                                   FontSize="11"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#334155" />
+                                    </Border>
+
+                                    <TextBlock Text="{Binding SourcePageNumber, StringFormat='Page {0}'}"
+                                               FontSize="12.5"
+                                               Foreground="#475569"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,12,0" />
+
+                                    <TextBlock Text="{Binding FormattedDimensions}"
+                                               FontSize="12.5"
+                                               Foreground="#64748B"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- Rotation Indicator -->
+                            <Border Grid.Column="5"
+                                    Background="#FEF3C7"
+                                    BorderBrush="#FCD34D"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="8,3"
+                                    VerticalAlignment="Center"
+                                    Margin="12,0,4,0"
+                                    Visibility="{Binding HasRotation, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <TextBlock Text="{Binding RotationDisplay, StringFormat='Rotated {0}'}"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="#92400E" />
+                            </Border>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <!-- Empty State Drop Zone -->
+            <Border Background="#FFFFFF"
+                    BorderBrush="#CBD5E1"
+                    BorderThickness="2"
+                    CornerRadius="12"
+                    Padding="32"
+                    Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="Drop PDF or image files here"
+                               FontSize="20"
+                               FontWeight="SemiBold"
+                               Foreground="#1E293B"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="or click '+ Add Files' (Ctrl+O) to begin assembling your PDF"
+                               FontSize="13.5"
+                               Foreground="#64748B"
+                               Margin="0,8,0,18"
+                               HorizontalAlignment="Center" />
+                    <Border Background="#F1F5F9"
+                            CornerRadius="6"
+                            Padding="14,7"
+                            HorizontalAlignment="Center">
+                        <TextBlock Text="Supported formats: PDF • PNG • JPG • JPEG • BMP • TIFF"
+                                   FontSize="12"
+                                   FontWeight="Medium"
+                                   Foreground="#475569" />
+                    </Border>
+                    <Button Content="+ Add Files"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Command="{Binding AddFilesCommand}"
+                            Margin="0,20,0,0"
+                            HorizontalAlignment="Center" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Status Bar -->
+        <Border Grid.Row="3"
+                Background="#FFFFFF"
+                BorderBrush="#E2E8F0"
+                BorderThickness="0,1,0,0"
+                Padding="16,7">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding SourceFileCount, StringFormat='Source files: {0}'}"
+                               FontSize="12"
+                               Foreground="#475569"
+                               Margin="0,0,16,0" />
+                    <TextBlock Text="{Binding TotalPageCount, StringFormat='Total pages: {0}'}"
+                               FontSize="12"
+                               Foreground="#475569"
+                               Margin="0,0,16,0" />
+                    <TextBlock Text="{Binding SelectedPageCount, StringFormat='Selected for PDF: {0}'}"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="#1D4ED8"
+                               Margin="0,0,16,0" />
+                    <TextBlock Text="{Binding HighlightedPageCount, StringFormat='Highlighted: {0}'}"
+                               FontSize="12"
+                               Foreground="#64748B" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center"
+                            Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <TextBlock Text="{Binding BusyMessage}"
+                               FontSize="12"
+                               Foreground="#334155"
+                               Margin="0,0,10,0"
+                               VerticalAlignment="Center" />
+                    <ProgressBar Width="140"
+                                 Height="10"
+                                 Minimum="0"
+                                 Maximum="100"
+                                 Value="{Binding ProgressValue}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

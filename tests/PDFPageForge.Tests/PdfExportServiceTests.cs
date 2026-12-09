@@ -1,0 +1,89 @@
+using System.IO;
+using System.Security.Cryptography;
+using PDFPageForge.Core.Models;
+using PDFPageForge.Core.Services;
+using PdfSharp.Pdf;
+
+namespace PDFPageForge.Tests;
+
+public sealed class PdfExportServiceTests : IDisposable
+{
+    private readonly TestWorkspace _workspace = new();
+    private readonly DocumentImportService _importer = new();
+    private readonly PdfExportService _sut = new();
+
+    [Fact]
+    public async Task ExportAsync_CombinesPdfsAndImages_PreservesOrderTextDimensionsAndRotation()
+    {
+        string pdfA = _workspace.CreateSyntheticPdf(
+            "a.pdf",
+            (612, 792, "ALPHA-PAGE-1"),
+            (595, 842, "ALPHA-PAGE-2"));
+        string pngPath = _workspace.CreateSyntheticImage("photo.png", 360, 180, dpiX: 72, dpiY: 72);
+        string tiffPath = _workspace.CreateMultiPageTiff("multi.tiff", frameCount: 2, pixelWidth: 200, pixelHeight: 100);
+
+        ImportResult imported = await _importer.ImportFilesAsync([pdfA, pngPath, tiffPath]);
+        Assert.Equal(5, imported.Pages.Count);
+
+        // Reorder: TIFF page 2, PDF page 2 (rotated 90°), PNG, PDF page 1 (exclude TIFF page 1)
+        PageItem tiffPage2 = imported.Pages[4];
+        PageItem pdfPage2 = imported.Pages[1];
+        pdfPage2.RotationDegrees = 90;
+        PageItem pngPage = imported.Pages[2];
+        PageItem pdfPage1 = imported.Pages[0];
+
+        string outputPath = Path.Combine(_workspace.RootDirectory, "combined.pdf");
+        PdfExportResult exportResult = await _sut.ExportAsync([tiffPage2, pdfPage2, pngPage, pdfPage1], outputPath);
+
+        Assert.Equal(4, exportResult.ExportedPageCount);
+        Assert.True(File.Exists(outputPath));
+        Assert.True(exportResult.OutputFileSizeBytes > 0);
+
+        using PdfDocument outputDoc = TestWorkspace.OpenPdfForInspection(outputPath);
+        Assert.Equal(4, outputDoc.PageCount);
+
+        // Page 0: TIFF frame 2 (200x100 @ 100 DPI -> 144x72 pt)
+        Assert.Equal(144, outputDoc.Pages[0].Width.Point, 1);
+        Assert.Equal(72, outputDoc.Pages[0].Height.Point, 1);
+
+        // Page 1: PDF page 2 with preserved text, dimensions, and 90° rotation
+        Assert.Equal(595, outputDoc.Pages[1].Width.Point, 1);
+        Assert.Equal(842, outputDoc.Pages[1].Height.Point, 1);
+        Assert.Equal(90, outputDoc.Pages[1].Rotate);
+        string page1Content = TestWorkspace.ExtractRawPageContentText(outputDoc.Pages[1]);
+        Assert.Contains("ALPHA-PAGE-2", page1Content);
+
+        // Page 2: PNG (360x180 @ ~72 DPI -> ~360x180 pt; PNG stores DPI as integer pixels/meter)
+        Assert.InRange(outputDoc.Pages[2].Width.Point, 359.5, 360.5);
+        Assert.InRange(outputDoc.Pages[2].Height.Point, 179.5, 180.5);
+
+        // Page 3: PDF page 1 with preserved text & dimensions
+        Assert.Equal(612, outputDoc.Pages[3].Width.Point, 1);
+        Assert.Equal(792, outputDoc.Pages[3].Height.Point, 1);
+        string page3Content = TestWorkspace.ExtractRawPageContentText(outputDoc.Pages[3]);
+        Assert.Contains("ALPHA-PAGE-1", page3Content);
+    }
+
+    [Fact]
+    public async Task ExportAsync_ProtectsOriginalSourceFilesFromOverwriteAndModification()
+    {
+        string pdfPath = _workspace.CreateSyntheticPdf("source.pdf", (612, 792, "SOURCE-ORIGINAL"));
+        byte[] originalHash = SHA256.HashData(await File.ReadAllBytesAsync(pdfPath));
+
+        ImportResult imported = await _importer.ImportFilesAsync([pdfPath]);
+        PageItem page = Assert.Single(imported.Pages);
+
+        // Attempting to export directly over a loaded source file must throw.
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => _sut.ExportAsync([page], pdfPath));
+
+        // Exporting to a new file must leave the source file byte-for-byte identical.
+        string outPath = Path.Combine(_workspace.RootDirectory, "output.pdf");
+        await _sut.ExportAsync([page], outPath);
+
+        byte[] afterHash = SHA256.HashData(await File.ReadAllBytesAsync(pdfPath));
+        Assert.Equal(originalHash, afterHash);
+    }
+
+    public void Dispose() => _workspace.Dispose();
+}
